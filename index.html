@@ -1,0 +1,1845 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>百數表尋寶大挑戰：30人課室連線版</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts: Noto Sans TC 與 Nunito -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+
+    <style>
+        /* 全局字體與 iPad 觸控防誤觸優化 */
+        body {
+            font-family: 'Nunito', 'Noto Sans TC', sans-serif;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            background-color: #fdf8ee;
+            background-image: radial-gradient(#e7d8be 1.1px, transparent 1.1px);
+            background-size: 22px 22px;
+        }
+
+        /* 動畫：挖錯空泥土搖晃 */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-5px); }
+            40%, 80% { transform: translateX(5px); }
+        }
+        .animate-shake {
+            animation: shake 0.32s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        /* 動畫：挖中寶藏彈出 */
+        @keyframes treasurePop {
+            0% { transform: scale(0.72); }
+            55% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+        .animate-treasure {
+            animation: treasurePop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        /* 動畫：區域小提示橫列脈衝 */
+        @keyframes hintRowPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.75); border-color: #f59e0b; }
+            50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); border-color: #d97706; }
+        }
+        .hint-row-cell {
+            animation: hintRowPulse 0.9s ease-in-out 2;
+            background-color: #fef3c7 !important;
+        }
+
+        /* 百數表格子樣式 */
+        .map-cell {
+            transition: transform 0.12s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .map-cell:active {
+            transform: scale(0.92);
+        }
+
+        /* 未挖掘地磚 */
+        .cell-unexplored {
+            background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+            border: 2px solid #e2e8f0;
+            color: #1e3a5f;
+            box-shadow: 0 2px 0 #cbd5e1;
+        }
+        .cell-unexplored:hover {
+            background: #fef9c3;
+            border-color: #facc15;
+        }
+
+        /* 起始隨機寶藏 */
+        .cell-starter {
+            background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+            border: 2px solid #c2410c;
+            color: #ffffff;
+            box-shadow: 0 3px 10px rgba(234, 88, 12, 0.4);
+        }
+
+        /* 學生挖出的金黃寶藏 */
+        .cell-treasure {
+            background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+            border: 2px solid #d97706;
+            color: #451a03;
+            box-shadow: 0 3px 8px rgba(245, 158, 11, 0.35);
+        }
+
+        /* 過關後自動揭曉的剩餘倍數 */
+        .cell-revealed {
+            background: linear-gradient(135deg, #34d399 0%, #059669 100%);
+            border: 2px solid #047857;
+            color: #ffffff;
+            box-shadow: 0 2px 6px rgba(5, 150, 105, 0.3);
+        }
+
+        /* 挖空的泥土 */
+        .cell-dirt {
+            background: #e7e5e4;
+            border: 2px solid #d6d3d1;
+            color: #a8a29e;
+            box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.08);
+        }
+
+        /* 柔和捲軸 */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    </style>
+</head>
+<body class="h-screen w-screen overflow-hidden flex flex-col text-slate-800">
+
+    <!-- ==================== 頂部導航列 ==================== -->
+    <header class="bg-[#0f2942] text-white px-3 sm:px-5 py-2 flex items-center justify-between shrink-0 shadow-md z-20">
+        <div class="flex items-center gap-2 sm:gap-3">
+            <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-400 text-amber-950 flex items-center justify-center text-xl sm:text-2xl shadow">
+                🧭
+            </div>
+            <div>
+                <h1 class="text-sm sm:text-lg md:text-xl font-black tracking-tight leading-tight">
+                    百數表尋寶大挑戰
+                </h1>
+                <p class="text-[11px] sm:text-xs text-sky-200 font-bold">小四倍數・30人課室房號連線版</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <!-- 連線狀態燈號與空間碼（方便師生核對是否在同一雲端空間） -->
+            <div class="flex items-center gap-1.5 bg-white/10 border border-white/15 px-2.5 py-1 rounded-xl text-[11px] sm:text-xs font-bold">
+                <span id="conn-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+                <span id="conn-text" class="text-sky-100 whitespace-nowrap">連線準備中...</span>
+            </div>
+
+            <!-- 返回首頁按鈕（進入老師或學生端後顯示） -->
+            <button id="btn-home" onclick="returnToLanding()" class="hidden items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs sm:text-sm font-bold transition active:scale-95">
+                <span>🏠</span><span class="hidden sm:inline">切換身份</span>
+            </button>
+
+            <!-- 音效開關 -->
+            <button id="btn-sound" onclick="toggleSound()" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs sm:text-sm font-bold transition active:scale-95">
+                <span id="sound-icon">🔊</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ==================== 視圖 1：角色選擇首頁 ==================== -->
+    <main id="view-landing" class="flex-1 flex flex-col items-center justify-center p-4 overflow-y-auto">
+        <div class="max-w-3xl w-full text-center mb-6 sm:mb-8">
+            <span class="inline-block px-3.5 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-xs sm:text-sm font-extrabold mb-2">
+                🏝️ 香港小四數學・倍數偵探尋寶任務
+            </span>
+            <h2 class="text-2xl sm:text-4xl font-black text-[#0f2942] mb-2">請選擇你的課室身份</h2>
+            <p class="text-sm sm:text-base text-slate-600 font-bold">
+                老師統一設定神秘倍數，全班最多 30 位同學同步連線，各自獲派 1 個隨機寶藏線索展開推理！
+            </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 max-w-3xl w-full">
+            <!-- 老師入口卡片 -->
+            <button onclick="selectRole('teacher')" class="group bg-white hover:bg-sky-50 border-2 border-slate-200 hover:border-[#0f2942] rounded-3xl p-6 sm:p-8 shadow-md hover:shadow-xl transition-all text-left flex flex-col justify-between active:scale-98">
+                <div>
+                    <div class="w-16 h-16 rounded-2xl bg-[#0f2942] text-white flex items-center justify-center text-4xl mb-4 shadow group-hover:scale-105 transition">
+                        👨‍🏫
+                    </div>
+                    <h3 class="text-2xl font-black text-[#0f2942] mb-1.5 flex items-center gap-2">
+                        我是老師
+                        <span class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">🔒 需密碼</span>
+                    </h3>
+                    <p class="text-sm text-slate-600 font-bold leading-relaxed">
+                        進入主控台設定神秘倍數（1–9 及 10, 11, 12, 15, 16, 20, 25），一鍵發布給全班並即時監控 30 人破關進度。
+                    </p>
+                </div>
+                <div class="mt-5 inline-flex items-center gap-1.5 text-sm font-black text-sky-700">
+                    <span>輸入密碼進入主控台</span><span>➡️</span>
+                </div>
+            </button>
+
+            <!-- 學生入口卡片 -->
+            <button onclick="selectRole('student')" class="group bg-white hover:bg-amber-50 border-2 border-slate-200 hover:border-amber-500 rounded-3xl p-6 sm:p-8 shadow-md hover:shadow-xl transition-all text-left flex flex-col justify-between active:scale-98">
+                <div>
+                    <div class="w-16 h-16 rounded-2xl bg-amber-400 text-amber-950 flex items-center justify-center text-4xl mb-4 shadow group-hover:scale-105 transition">
+                        🎒
+                    </div>
+                    <h3 class="text-2xl font-black text-amber-950 mb-1.5 flex items-center gap-2">
+                        我是學生
+                        <span class="text-xs font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">🔑 房號連線</span>
+                    </h3>
+                    <p class="text-sm text-slate-600 font-bold leading-relaxed">
+                        輸入老師提供的 4 位數房號與姓名進入課室，根據專屬隨機寶藏線索，在百數表上挖掘並猜出老師的神秘倍數！
+                    </p>
+                </div>
+                <div class="mt-5 inline-flex items-center gap-1.5 text-sm font-black text-amber-700">
+                    <span>立即加入課室尋寶</span><span>➡️</span>
+                </div>
+            </button>
+        </div>
+    </main>
+
+    <!-- ==================== 視圖 2：老師主控台 ==================== -->
+    <main id="view-teacher" class="hidden flex-1 flex-col lg:flex-row overflow-hidden p-3 sm:p-4 gap-3 sm:gap-4 max-w-[1600px] w-full mx-auto">
+        <!-- 左側：設定神秘倍數與出題控制面板 -->
+        <section class="w-full lg:w-[440px] xl:w-[480px] shrink-0 bg-white rounded-3xl p-4 sm:p-5 shadow-md border-2 border-slate-200 flex flex-col gap-3 overflow-y-auto">
+            <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-black text-[#0f2942]">👨‍🏫 老師主控台</h2>
+                    <p id="teacher-current-status" class="text-xs font-bold text-slate-500">尚未發布題目，請選擇倍數</p>
+                </div>
+                <button onclick="openResetModal()" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-extrabold text-xs sm:text-sm transition active:scale-95 flex items-center gap-1">
+                    <span>🔄</span><span>一鍵重設</span>
+                </button>
+            </div>
+
+            <!-- 4 位數課室房號展示與複製區 -->
+            <div class="bg-[#0f2942] text-white rounded-2xl p-3.5 shadow-inner flex flex-col gap-2">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <div class="text-[11px] text-sky-200 font-bold">課室房號（請寫在黑板給同學輸入）</div>
+                        <div id="teacher-room-code" class="text-3xl sm:text-4xl font-black tracking-[0.2em] text-amber-300 leading-tight">----</div>
+                        <div id="teacher-room-sync-badge" class="text-[11px] font-bold text-sky-200 mt-0.5">⏳ 正在同步課室至雲端...</div>
+                    </div>
+                    <div class="flex flex-col gap-1.5">
+                        <button onclick="copyRoomLink()" class="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-95 text-amber-950 font-black text-xs transition flex items-center gap-1">
+                            <span>📋</span><span>複製連結</span>
+                        </button>
+                        <button onclick="toggleResumeRoomBox()" class="px-3 py-1 rounded-xl bg-white/15 hover:bg-white/25 text-sky-100 font-bold text-[11px] transition">
+                            🔑 重連舊房號
+                        </button>
+                    </div>
+                </div>
+                <!-- 重連舊房號輸入列（防止老師 iPad 重整後遺失房間） -->
+                <div id="teacher-resume-box" class="hidden pt-2 border-t border-white/15 flex items-center gap-2">
+                    <input id="input-resume-code" type="tel" maxlength="4" placeholder="輸入 4 位數舊房號"
+                        class="flex-1 px-3 py-1.5 rounded-xl bg-white text-slate-900 font-black text-sm tracking-widest text-center focus:outline-none">
+                    <button onclick="resumeTeacherRoom()" class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-black text-xs">切換房間</button>
+                </div>
+            </div>
+
+            <!-- 離線/本機模式警告提示（若無雲端資料庫時顯示） -->
+            <div id="teacher-local-warning" class="hidden rounded-2xl p-2.5 bg-rose-50 border border-rose-300 text-rose-800 text-xs font-bold leading-relaxed">
+                ⚠️ 目前為「本機測試模式」（未連接雲端資料庫），其他 iPad 無法跨裝置連線！請使用線上分享連結或部署至雲端網站。
+            </div>
+
+            <!-- 當前進行中回合徽章 -->
+            <div id="teacher-round-badge" class="hidden px-3.5 py-2 rounded-2xl bg-emerald-50 border-2 border-emerald-300 text-emerald-900 font-black text-sm text-center">
+                第 1 回合進行中・神秘倍數：?
+            </div>
+
+            <!-- 16 個神秘倍數選擇格 -->
+            <div>
+                <div class="flex items-center justify-between mb-2">
+                    <label class="text-sm font-black text-slate-700">選擇本回合「神秘倍數」（16 選 1）</label>
+                    <span id="teacher-selected-preview" class="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">未選擇</span>
+                </div>
+                <div id="teacher-num-grid" class="grid grid-cols-4 gap-2">
+                    <!-- 由 buildStaticUI 動態建立 16 個倍數按鈕 -->
+                </div>
+            </div>
+
+            <!-- 發布題目按鈕 -->
+            <button id="btn-publish-round" onclick="publishTeacherRound()" disabled class="mt-auto w-full py-3.5 px-4 rounded-2xl bg-slate-300 text-slate-500 font-black text-base sm:text-lg shadow transition flex items-center justify-center gap-2">
+                <span>🚀</span>
+                <span id="btn-publish-text">請先選擇一個神秘倍數</span>
+            </button>
+
+            <p class="text-[11px] sm:text-xs text-slate-500 font-bold text-center leading-relaxed">
+                💡 發布後，每位同學的 iPad 會各自隨機顯示 1 個該倍數的寶藏格子，防止互相抄答案。
+            </p>
+        </section>
+
+        <!-- 右側：全班 30 人即時進度監控牆 -->
+        <section class="flex-1 bg-white rounded-3xl p-4 sm:p-5 shadow-md border-2 border-slate-200 flex flex-col min-h-0">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-100 shrink-0">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-black text-[#0f2942] flex items-center gap-2">
+                        <span>📊 全班尋寶即時監控牆</span>
+                    </h2>
+                    <p class="text-xs text-slate-500 font-bold">同學輸入 4 位數房號與姓名後，會立即出現在下方名單</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="manualRefreshPlayers()" class="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-xs transition active:scale-95">
+                        🔄 刷新
+                    </button>
+                    <span id="teacher-online-count" class="px-3 py-1 rounded-xl bg-sky-100 text-sky-900 font-black text-xs sm:text-sm">
+                        在線：0 / 30 人
+                    </span>
+                    <span id="teacher-solved-count" class="px-3 py-1 rounded-xl bg-emerald-100 text-emerald-900 font-black text-xs sm:text-sm">
+                        已破關：0 人
+                    </span>
+                </div>
+            </div>
+
+            <!-- 學生卡片列表容器 -->
+            <div id="teacher-students-wall" class="flex-1 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5 content-start pr-1">
+                <div class="col-span-full py-12 text-center text-slate-400 font-bold">
+                    <div class="text-4xl mb-2">🏝️</div>
+                    正在等待同學加入課室（最多支援 30 人）...
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ==================== 視圖 3：學生尋寶端 ==================== -->
+    <main id="view-student" class="hidden flex-1 flex-col overflow-hidden p-2 sm:p-4 max-w-[1600px] w-full mx-auto">
+
+        <!-- 3A：學生加入輸入框（4位數房號 + 姓名） -->
+        <div id="student-join-box" class="flex-1 flex items-center justify-center p-2">
+            <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-lg border-2 border-amber-200 text-center">
+                <div class="w-16 h-16 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center text-4xl mx-auto mb-3">
+                    🎒
+                </div>
+                <h2 class="text-2xl font-black text-[#0f2942] mb-1">加入數學尋寶課室</h2>
+                <p class="text-xs sm:text-sm text-slate-500 font-bold mb-4">請輸入老師黑板上的 4 位數房號與你的姓名</p>
+
+                <!-- 學生端本機模式警告 -->
+                <div id="student-local-warning" class="hidden mb-3 rounded-2xl p-2.5 bg-rose-50 border border-rose-300 text-rose-800 text-xs font-bold leading-relaxed text-left">
+                    ⚠️ 此 iPad 未能連接雲端資料庫，無法與老師裝置同步。請確認已使用正確的課室網址並連接 Wi-Fi。
+                </div>
+
+                <div class="text-left mb-3">
+                    <label for="input-room-code" class="block text-xs font-extrabold text-slate-600 mb-1">4 位數課室房號</label>
+                    <input id="input-room-code" type="tel" inputmode="numeric" maxlength="4" placeholder="例如：4829"
+                        class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 focus:border-amber-500 focus:outline-none text-center text-2xl font-black tracking-[0.25em] text-[#0f2942]"
+                        onkeydown="if(event.key==='Enter') document.getElementById('input-student-name').focus()">
+                </div>
+
+                <div class="text-left mb-4">
+                    <label for="input-student-name" class="block text-xs font-extrabold text-slate-600 mb-1">班別座號與姓名</label>
+                    <input id="input-student-name" type="text" maxlength="16" placeholder="例如：4C 12 陳大文"
+                        class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 focus:border-amber-500 focus:outline-none text-base sm:text-lg font-bold text-slate-800"
+                        onkeydown="if(event.key==='Enter') joinClassroom()">
+                </div>
+
+                <p id="student-join-error" class="hidden mb-3 text-xs sm:text-sm font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2"></p>
+
+                <button id="btn-student-join" onclick="joinClassroom()" class="w-full py-3.5 px-6 rounded-2xl bg-amber-400 hover:bg-amber-500 active:scale-95 text-amber-950 font-black text-lg shadow-md transition">
+                    驗證房號並進入課室 🚀
+                </button>
+            </div>
+        </div>
+
+        <!-- 3B：學生等待老師出題畫面 -->
+        <div id="student-waiting-box" class="hidden flex-1 flex-col items-center justify-center text-center p-4">
+            <div class="bg-white rounded-3xl p-7 sm:p-8 max-w-md w-full shadow-lg border-2 border-sky-200">
+                <div class="text-6xl mb-3 animate-bounce">🗺️</div>
+                <span id="waiting-student-tag" class="inline-block px-3.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold mb-3">
+                    已連線課室
+                </span>
+                <h2 class="text-2xl font-black text-[#0f2942] mb-2">等待老師發布神秘倍數...</h2>
+                <p class="text-sm text-slate-600 font-bold leading-relaxed mb-5">
+                    你已成功進入課室！老師按「發布題目」後，畫面會自動開始。如果老師已發布但畫面未跳轉，請點擊下方按鈕。
+                </p>
+                <div class="flex flex-col gap-2">
+                    <button id="btn-manual-sync" onclick="manualCheckRound(true)" class="w-full py-3 px-4 rounded-2xl bg-sky-600 hover:bg-sky-700 active:scale-95 text-white font-black text-sm sm:text-base shadow transition flex items-center justify-center gap-1.5">
+                        <span>🔄</span><span>立即檢查老師是否已發布題目</span>
+                    </button>
+                    <p id="waiting-sync-status" class="text-[11px] font-bold text-slate-400">系統每 5 秒自動檢查連線狀態</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3C：學生尋寶遊戲主畫面（iPad 零捲動雙欄佈局） -->
+        <div id="student-game-box" class="hidden flex-1 flex-col lg:flex-row overflow-hidden gap-3 sm:gap-4 min-h-0">
+            <!-- 左側：10x10 尋寶百數表 -->
+            <section class="flex-1 flex flex-col items-center justify-center min-h-0 bg-white rounded-3xl p-2 sm:p-3.5 shadow-md border-2 border-amber-200/80">
+                <!-- 頂部回合與學生狀態條 -->
+                <div class="w-full mb-2 px-3 py-1.5 rounded-xl bg-[#0f2942] text-white flex items-center justify-between text-xs sm:text-sm font-bold shrink-0">
+                    <span id="game-student-info">🎒 同學</span>
+                    <span id="game-round-info" class="px-2.5 py-0.5 rounded-lg bg-amber-400 text-amber-950 font-black">第 1 回合</span>
+                </div>
+
+                <!-- 10x10 網格 -->
+                <div class="w-full flex-1 flex items-center justify-center min-h-0">
+                    <div id="hundred-grid" class="grid grid-cols-10 gap-1 sm:gap-1.5 w-full h-full max-w-[660px] max-h-[660px] aspect-square">
+                        <!-- 由 buildStaticUI 動態建立 1-100 格子 -->
+                    </div>
+                </div>
+
+                <!-- 底部圖例 -->
+                <div class="w-full mt-2 pt-1.5 border-t border-slate-100 flex flex-wrap items-center justify-center gap-3 text-[11px] sm:text-xs font-extrabold text-slate-600 shrink-0">
+                    <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-orange-500 inline-block"></span> 起始線索 🎁</span>
+                    <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-400 inline-block"></span> 挖出寶藏 💎</span>
+                    <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-stone-300 inline-block"></span> 空泥土 ⛏️</span>
+                </div>
+            </section>
+
+            <!-- 右側：線索數字板與推理操作面板 -->
+            <aside class="w-full lg:w-[370px] xl:w-[410px] shrink-0 bg-white rounded-3xl p-3.5 sm:p-5 shadow-md border-2 border-slate-200 flex flex-col gap-3 overflow-y-auto">
+                <!-- 任務說明與進度 -->
+                <div class="bg-amber-50 border-2 border-amber-300 rounded-2xl p-3">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="text-xs font-extrabold text-amber-900">🕵️ 偵探任務</span>
+                        <span id="student-clues-count" class="text-xs font-black px-2 py-0.5 rounded-full bg-amber-400 text-amber-950">已發現 1 個線索</span>
+                    </div>
+                    <p class="text-xs sm:text-sm font-bold text-slate-700 leading-snug">
+                        觀察已翻開的寶藏數字，點擊百數表挖掘更多相同倍數，推理出老師設定的「神秘倍數」！
+                    </p>
+                </div>
+
+                <!-- 線索數字板（自動由小至大排序） -->
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 flex-1 min-h-[100px] flex flex-col">
+                    <div class="text-xs font-extrabold text-slate-500 mb-2">💎 已發現的寶藏線索（由小至大）：</div>
+                    <div id="clue-board" class="flex flex-wrap gap-1.5 content-start overflow-y-auto">
+                        <!-- 動態顯示已發現數字 -->
+                    </div>
+                </div>
+
+                <!-- 即時回饋提示框 -->
+                <div id="student-feedback" class="rounded-2xl p-3 bg-sky-50 border border-sky-200 text-xs sm:text-sm font-bold text-sky-900 text-center">
+                    🎁 系統已為你隨機翻開 1 個起始寶藏，試著找找它的同伴吧！
+                </div>
+
+                <!-- 操作按鈕區 -->
+                <div class="flex flex-col gap-2 shrink-0">
+                    <button id="btn-open-guess" onclick="openGuessModal()" class="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 active:scale-95 text-white font-black text-base sm:text-lg shadow-md transition flex items-center justify-center gap-2">
+                        <span>💡</span><span>我要猜神秘倍數！</span>
+                    </button>
+                    <button id="btn-row-hint" onclick="giveRowHint()" class="w-full py-2.5 px-4 rounded-2xl bg-amber-100 hover:bg-amber-200 active:scale-95 text-amber-950 border border-amber-300 font-extrabold text-sm transition flex items-center justify-center gap-1.5">
+                        <span>🔍</span><span>區域小提示（閃爍藏寶橫列）</span>
+                    </button>
+                </div>
+            </aside>
+        </div>
+    </main>
+
+    <!-- ==================== 彈窗 1：老師密碼驗證（4c99） ==================== -->
+    <div id="teacher-auth-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl border-2 border-slate-200 text-center">
+            <div class="text-4xl mb-2">🔒</div>
+            <h3 class="text-xl font-black text-[#0f2942] mb-1">老師身份驗證</h3>
+            <p class="text-xs font-bold text-slate-500 mb-4">為防止同學誤入主控台，請輸入老師密碼</p>
+            <input id="input-teacher-pwd" type="password" placeholder="請輸入密碼"
+                class="w-full px-4 py-3 rounded-2xl border-2 border-slate-200 focus:border-[#0f2942] focus:outline-none text-center text-lg font-black tracking-widest mb-2"
+                onkeydown="if(event.key==='Enter') verifyTeacherPassword()">
+            <p id="teacher-pwd-error" class="hidden text-xs font-bold text-rose-600 mb-3">❌ 密碼不正確，請重新輸入！</p>
+            <div class="grid grid-cols-2 gap-2.5 mt-3">
+                <button onclick="closeTeacherAuthModal()" class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-sm">取消</button>
+                <button onclick="verifyTeacherPassword()" class="py-2.5 rounded-xl bg-[#0f2942] hover:bg-slate-800 text-white font-extrabold text-sm">確認進入</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗 2：老師一鍵重設確認視窗 ==================== -->
+    <div id="reset-confirm-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl border-2 border-rose-200 text-center">
+            <div class="text-4xl mb-2">🔄</div>
+            <h3 class="text-xl font-black text-rose-700 mb-1">確定要一鍵重設課室？</h3>
+            <p class="text-xs sm:text-sm font-bold text-slate-600 mb-5 leading-relaxed">
+                這會清空目前回合數與全班同學的尋寶破關數據，並讓所有在線同學回到「等待老師出題」畫面（同學無需重新輸入姓名）。
+            </p>
+            <div class="grid grid-cols-2 gap-2.5">
+                <button onclick="closeResetModal()" class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-extrabold text-sm">取消</button>
+                <button id="btn-confirm-reset" onclick="confirmResetClassroom()" class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-sm">確定重設</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗 3：學生猜神秘倍數視窗 ==================== -->
+    <div id="guess-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-5 sm:p-6 max-w-md w-full shadow-2xl border-2 border-emerald-300">
+            <div class="flex items-center justify-between mb-2">
+                <h3 class="text-xl font-black text-[#0f2942]">💡 猜猜老師的神秘倍數</h3>
+                <button onclick="closeGuessModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 font-black text-slate-600">✕</button>
+            </div>
+            <p class="text-xs font-bold text-slate-500 mb-3">
+                你目前已發現的線索：<span id="guess-modal-clues" class="text-amber-700 font-black"></span>
+            </p>
+
+            <!-- 16 個倍數猜測按鈕 -->
+            <div id="guess-num-grid" class="grid grid-cols-4 gap-2 mb-3">
+                <!-- 由 buildStaticUI 動態建立 -->
+            </div>
+
+            <!-- 猜錯反例引導訊息 -->
+            <div id="guess-feedback" class="hidden rounded-2xl p-3 bg-rose-50 border border-rose-200 text-xs sm:text-sm font-bold text-rose-800 leading-relaxed"></div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗 4：學生破關結算與乘法驗證 ==================== -->
+    <div id="victory-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border-2 border-amber-400 text-center max-h-[90vh] flex flex-col">
+            <div class="text-5xl mb-2">🏆</div>
+            <h3 class="text-2xl font-black text-emerald-700 mb-1">破關成功！太厲害了！</h3>
+            <p id="victory-summary" class="text-sm font-bold text-slate-700 mb-3"></p>
+
+            <!-- 乘法算式驗證區 -->
+            <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-left overflow-y-auto flex-1 mb-4">
+                <div class="text-xs font-extrabold text-amber-900 mb-2">✨ 你的寶藏線索乘法驗證：</div>
+                <div id="victory-equations" class="grid grid-cols-2 gap-1.5 text-xs sm:text-sm font-black text-slate-800"></div>
+            </div>
+
+            <button onclick="closeVictoryModal()" class="w-full py-3 rounded-2xl bg-[#0f2942] hover:bg-slate-800 text-white font-black text-base transition">
+                查看完整百數表規律（等待下一題）
+            </button>
+        </div>
+    </div>
+
+    <!-- 慶祝彩帶畫布 -->
+    <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-50"></canvas>
+
+    <!-- 輕量提示吐司訊息 (Toast) -->
+    <div id="app-toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-5 py-2.5 rounded-2xl bg-[#0f2942] text-white font-extrabold text-sm shadow-xl border border-white/20">
+    </div>
+
+    <!-- ==================== Firebase SDK 與完整應用程式邏輯 ==================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, getDocs, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        /**
+         * ============================================================================
+         * 0. 【獨立部署設定區】貼上你的免費 Firebase 雲端資料庫設定
+         *    部署至 GitHub Pages 時，只需將下方 6 行引號內的文字替換為你的 Firebase 設定即可！
+         * ============================================================================
+         */
+        const CUSTOM_FIREBASE_CONFIG = {
+		apiKey: "AIzaSyDnVypkOmTLmlYCEikm0yqPXu4MOd6cwQg",
+		authDomain: "math-treasure-4c99.firebaseapp.com",
+		projectId: "math-treasure-4c99",
+		storageBucket: "math-treasure-4c99.firebasestorage.app",
+		messagingSenderId: "562115071377",
+		appId: "1:562115071377:web:7de2a345f0b3cf08ea1e30"
+        };
+        const CUSTOM_SPACE_ID = "school-math-4c"; // 全校固定課室空間名稱（無需修改）
+
+        /**
+         * ============================================================================
+         * 1. 核心常數與全局狀態
+         * ============================================================================
+         */
+        const TEACHER_PASSWORD = '4c99';
+        const MAX_STUDENTS = 30;
+        const ALLOWED_MULTIPLES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16, 20, 25];
+
+        let activeRole = null; // 'teacher' | 'student' | null
+        let currentRoomCode = ''; // 4 位數課室房號
+
+        // 老師端狀態
+        let teacherSelectedNum = null;
+        let teacherCurrentRound = 0;
+
+        // 學生端狀態
+        let studentName = '';
+        let currentRoundId = 0;
+        let currentSecret = null;
+        let starterClue = null;
+        let foundClues = new Set();
+        let dugDirt = new Set();
+        let wrongGuesses = 0;
+        let isSolved = false;
+
+        // 即時監聽取消函式
+        let unsubPlayers = null;
+        let unsubRoom = null;
+        let localSyncHandler = null;
+        let backupPollTimer = null;
+
+        function showToast(msg) {
+            const toast = document.getElementById('app-toast');
+            if (!toast) return;
+            toast.textContent = msg;
+            toast.classList.remove('hidden');
+            clearTimeout(toast._timer);
+            toast._timer = setTimeout(() => toast.classList.add('hidden'), 2600);
+        }
+
+        function generateRoomCode() {
+            return String(Math.floor(1000 + Math.random() * 9000));
+        }
+
+        function getSpaceTag() {
+            const clean = String(appId || 'default').replace(/[^a-zA-Z0-9]/g, '');
+            return (clean.slice(-4) || '0000').toUpperCase();
+        }
+
+        /**
+         * ============================================================================
+         * 2. Web Audio API 溫和音效系統
+         * ============================================================================
+         */
+        let soundEnabled = true;
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx) audioCtx = new AudioCtx();
+            }
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playTone(freq, type = 'sine', duration = 0.14, vol = 0.14) {
+            if (!soundEnabled) return;
+            try {
+                initAudio();
+                if (!audioCtx) return;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {
+                // 忽略瀏覽器音訊自動播放限制
+            }
+        }
+
+        function playTreasureSound(step = 1) {
+            const base = 523.25 + (step % 8) * 35;
+            playTone(base, 'triangle', 0.12, 0.15);
+            setTimeout(() => playTone(base * 1.25, 'triangle', 0.18, 0.15), 80);
+        }
+
+        function playDirtSound() {
+            playTone(190, 'sawtooth', 0.14, 0.08);
+            setTimeout(() => playTone(150, 'sawtooth', 0.16, 0.08), 80);
+        }
+
+        function playWinFanfare() {
+            const notes = [523.25, 659.25, 783.99, 1046.5];
+            notes.forEach((n, i) => setTimeout(() => playTone(n, 'triangle', 0.25, 0.17), i * 110));
+        }
+
+        window.toggleSound = function () {
+            soundEnabled = !soundEnabled;
+            document.getElementById('sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
+            if (soundEnabled) playTreasureSound(1);
+        };
+
+        /**
+         * ============================================================================
+         * 3. 雲端同步引擎（Firebase Firestore 優先，並提供免權限記憶體／跨分頁備援）
+         * ============================================================================
+         */
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let appId = 'treasure-hunt-multiples';
+        let useLocalFallback = false;
+        let localChannel = null;
+        let firebaseAppInstance = null;
+        let firebaseReadyPromise = null;
+
+        let memoryRoomsMap = {};
+        let memoryPlayersMap = {};
+
+        function setConnStatus(status, text) {
+            const dot = document.getElementById('conn-dot');
+            const label = document.getElementById('conn-text');
+            if (!dot || !label) return;
+            label.textContent = text;
+            if (status === 'online') {
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+            } else if (status === 'local') {
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-400';
+            } else {
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse';
+            }
+        }
+
+        function readLocalRoom(code) {
+            return memoryRoomsMap[code] || null;
+        }
+        function writeLocalRoom(code, val) {
+            memoryRoomsMap[code] = { ...val };
+            if (localChannel) {
+                localChannel.postMessage({ type: 'room', roomCode: code, data: memoryRoomsMap[code] });
+            }
+        }
+        function readLocalPlayers(code) {
+            return memoryPlayersMap[code] || {};
+        }
+        function writeLocalPlayers(code, val) {
+            memoryPlayersMap[code] = { ...val };
+            if (localChannel) {
+                localChannel.postMessage({ type: 'players', roomCode: code, data: memoryPlayersMap[code] });
+            }
+        }
+
+        // Firestore 嚴格遵循單層集合路徑（以 4 位數房號隔離各班課室）
+        function getRoomDocRef(code) {
+            return doc(db, 'artifacts', appId, 'public', 'data', 'treasure_rooms', String(code));
+        }
+        function getPlayersColRef(code) {
+            return collection(db, 'artifacts', appId, 'public', 'data', `treasure_players_${String(code)}`);
+        }
+        function getPlayerDocRef(code, uid) {
+            return doc(db, 'artifacts', appId, 'public', 'data', `treasure_players_${String(code)}`, uid);
+        }
+
+        async function initFirebase() {
+            setConnStatus('connecting', '正在連線課室...');
+            try {
+                // 優先檢查是否已填入老師專屬的獨立 Firebase 設定
+                const hasCustomConfig = CUSTOM_FIREBASE_CONFIG
+                    && CUSTOM_FIREBASE_CONFIG.apiKey
+                    && !CUSTOM_FIREBASE_CONFIG.apiKey.includes('請貼上');
+
+                let firebaseConfig = null;
+                if (hasCustomConfig) {
+                    firebaseConfig = CUSTOM_FIREBASE_CONFIG;
+                    appId = CUSTOM_SPACE_ID;
+                } else {
+                    if (typeof __app_id !== 'undefined' && __app_id) {
+                        appId = __app_id;
+                    }
+                    firebaseConfig = (typeof __firebase_config !== 'undefined' && __firebase_config)
+                        ? (typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config)
+                        : null;
+                }
+
+                if (firebaseConfig && firebaseConfig.apiKey) {
+                    if (!firebaseAppInstance) {
+                        firebaseAppInstance = initializeApp(firebaseConfig);
+                    }
+                    auth = getAuth(firebaseAppInstance);
+                    db = getFirestore(firebaseAppInstance);
+
+                    // 獨立部署模式直接使用匿名登入；預覽環境則優先嘗試環境 Token
+                    if (!hasCustomConfig && typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        try {
+                            const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                            currentUser = cred.user;
+                        } catch (tokenErr) {
+                            console.warn('Custom token 登入失敗，改用匿名登入：', tokenErr);
+                            const cred = await signInAnonymously(auth);
+                            currentUser = cred.user;
+                        }
+                    } else {
+                        const cred = await signInAnonymously(auth);
+                        currentUser = cred.user;
+                    }
+
+                    useLocalFallback = false;
+                    setConnStatus('online', hasCustomConfig ? '專屬雲端已就緒' : `雲端已就緒 [${getSpaceTag()}]`);
+                    updateLocalModeWarnings(false);
+                    return true;
+                }
+            } catch (err) {
+                console.warn('Firebase 初始化失敗，切換至本機測試模式：', err);
+            }
+
+            // 本機記憶體 + BroadcastChannel 備援模式
+            useLocalFallback = true;
+            const fallbackUid = (typeof crypto !== 'undefined' && crypto.randomUUID)
+                ? crypto.randomUUID()
+                : ('u_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36));
+            currentUser = { uid: fallbackUid };
+            if (typeof BroadcastChannel !== 'undefined' && !localChannel) {
+                localChannel = new BroadcastChannel('treasure_hunt_classroom_sync_v3');
+            }
+            setConnStatus('local', '本機測試（不可跨裝置）');
+            updateLocalModeWarnings(true);
+            return false;
+        }
+
+        function updateLocalModeWarnings(isLocal) {
+            const tWarn = document.getElementById('teacher-local-warning');
+            const sWarn = document.getElementById('student-local-warning');
+            if (tWarn) tWarn.classList.toggle('hidden', !isLocal);
+            if (sWarn) sWarn.classList.toggle('hidden', !isLocal);
+        }
+
+        async function ensureConnectionReady() {
+            if (!firebaseReadyPromise) {
+                firebaseReadyPromise = initFirebase();
+            }
+            await firebaseReadyPromise;
+            if (!useLocalFallback && (!currentUser || !db)) {
+                firebaseReadyPromise = initFirebase();
+                await firebaseReadyPromise;
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 4. 靜態介面建構（16 個倍數按鈕與 1-100 百數表網格）
+         * ============================================================================
+         */
+        function buildStaticUI() {
+            // 1. 建立老師端的 16 個神秘倍數選擇按鈕
+            const teacherGrid = document.getElementById('teacher-num-grid');
+            if (teacherGrid) {
+                teacherGrid.innerHTML = '';
+                ALLOWED_MULTIPLES.forEach(num => {
+                    const btn = document.createElement('button');
+                    btn.id = `t-num-${num}`;
+                    btn.type = 'button';
+                    btn.textContent = num;
+                    btn.className = 'py-2.5 sm:py-3 rounded-2xl bg-slate-50 hover:bg-amber-50 border-2 border-slate-200 font-black text-base sm:text-lg text-[#0f2942] transition active:scale-95';
+                    btn.onclick = () => window.selectTeacherNum(num);
+                    teacherGrid.appendChild(btn);
+                });
+            }
+
+            // 2. 建立學生端的 1-100 百數表網格
+            const hundredGrid = document.getElementById('hundred-grid');
+            if (hundredGrid) {
+                hundredGrid.innerHTML = '';
+                for (let i = 1; i <= 100; i++) {
+                    const cell = document.createElement('button');
+                    cell.id = `cell-${i}`;
+                    cell.type = 'button';
+                    cell.textContent = i;
+                    cell.className = 'map-cell cell-unexplored rounded-xl sm:rounded-2xl font-black text-xs sm:text-base md:text-lg xl:text-xl flex items-center justify-center relative';
+                    cell.onclick = () => window.handleCellClick(i);
+                    hundredGrid.appendChild(cell);
+                }
+            }
+
+            // 3. 建立學生端「猜神秘倍數」的 16 個作答按鈕
+            const guessGrid = document.getElementById('guess-num-grid');
+            if (guessGrid) {
+                guessGrid.innerHTML = '';
+                ALLOWED_MULTIPLES.forEach(num => {
+                    const btn = document.createElement('button');
+                    btn.id = `g-num-${num}`;
+                    btn.type = 'button';
+                    btn.textContent = num;
+                    btn.className = 'py-3 rounded-2xl bg-slate-50 hover:bg-emerald-50 border-2 border-slate-200 hover:border-emerald-400 font-black text-base sm:text-lg text-[#0f2942] transition active:scale-95';
+                    btn.onclick = () => window.submitGuess(num);
+                    guessGrid.appendChild(btn);
+                });
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 5. 角色切換與老師密碼驗證（4c99）
+         * ============================================================================
+         */
+        window.selectRole = function (role) {
+            playTreasureSound(1);
+            if (role === 'teacher') {
+                const modal = document.getElementById('teacher-auth-modal');
+                const pwdInput = document.getElementById('input-teacher-pwd');
+                const err = document.getElementById('teacher-pwd-error');
+                pwdInput.value = '';
+                err.classList.add('hidden');
+                modal.classList.remove('hidden');
+                setTimeout(() => pwdInput.focus(), 80);
+            } else {
+                activeRole = 'student';
+                document.getElementById('view-landing').classList.add('hidden');
+                const homeBtn = document.getElementById('btn-home');
+                homeBtn.classList.remove('hidden');
+                homeBtn.classList.add('flex');
+
+                const studentView = document.getElementById('view-student');
+                studentView.classList.remove('hidden');
+                studentView.classList.add('flex');
+
+                document.getElementById('student-join-box').classList.remove('hidden');
+                document.getElementById('student-waiting-box').classList.add('hidden');
+                document.getElementById('student-game-box').classList.add('hidden');
+                document.getElementById('student-join-error').classList.add('hidden');
+
+                // 若網址已帶有 ?room=XXXX，自動填入房號並聚焦姓名欄
+                const roomInput = document.getElementById('input-room-code');
+                const nameInput = document.getElementById('input-student-name');
+                if (roomInput.value.trim().length === 4) {
+                    setTimeout(() => nameInput.focus(), 80);
+                } else {
+                    setTimeout(() => roomInput.focus(), 80);
+                }
+            }
+        };
+
+        window.closeTeacherAuthModal = function () {
+            document.getElementById('teacher-auth-modal').classList.add('hidden');
+        };
+
+        window.verifyTeacherPassword = async function () {
+            const input = document.getElementById('input-teacher-pwd');
+            const err = document.getElementById('teacher-pwd-error');
+            const val = input.value.trim().toLowerCase();
+
+            if (val === TEACHER_PASSWORD) {
+                playTreasureSound(3);
+                document.getElementById('teacher-auth-modal').classList.add('hidden');
+                activeRole = 'teacher';
+
+                document.getElementById('view-landing').classList.add('hidden');
+                const homeBtn = document.getElementById('btn-home');
+                homeBtn.classList.remove('hidden');
+                homeBtn.classList.add('flex');
+
+                const teacherView = document.getElementById('view-teacher');
+                teacherView.classList.remove('hidden');
+                teacherView.classList.add('flex');
+
+                await ensureConnectionReady();
+                await initTeacherRoom();
+            } else {
+                playDirtSound();
+                err.classList.remove('hidden');
+                input.classList.remove('animate-shake');
+                void input.offsetWidth;
+                input.classList.add('animate-shake');
+                input.select();
+            }
+        };
+
+        window.returnToLanding = function () {
+            playTreasureSound(1);
+            if (unsubPlayers) { unsubPlayers(); unsubPlayers = null; }
+            if (unsubRoom) { unsubRoom(); unsubRoom = null; }
+            if (backupPollTimer) { clearInterval(backupPollTimer); backupPollTimer = null; }
+            if (localSyncHandler) {
+                if (localChannel) localChannel.removeEventListener('message', localSyncHandler);
+                localSyncHandler = null;
+            }
+
+            activeRole = null;
+            currentRoomCode = '';
+            document.getElementById('view-teacher').classList.add('hidden');
+            document.getElementById('view-teacher').classList.remove('flex');
+            document.getElementById('view-student').classList.add('hidden');
+            document.getElementById('view-student').classList.remove('flex');
+            document.getElementById('btn-home').classList.add('hidden');
+            document.getElementById('btn-home').classList.remove('flex');
+            document.getElementById('view-landing').classList.remove('hidden');
+        };
+
+        /**
+         * ============================================================================
+         * 6. 老師主控台：開房、選倍數、發布題目、30 人即時監控與一鍵重設
+         * ============================================================================
+         */
+        window.selectTeacherNum = function (num) {
+            playTreasureSound(2);
+            teacherSelectedNum = num;
+
+            ALLOWED_MULTIPLES.forEach(n => {
+                const btn = document.getElementById(`t-num-${n}`);
+                if (!btn) return;
+                if (n === num) {
+                    btn.className = 'py-2.5 sm:py-3 rounded-2xl bg-[#0f2942] border-2 border-amber-400 font-black text-base sm:text-lg text-amber-300 shadow-md scale-105 transition';
+                } else {
+                    btn.className = 'py-2.5 sm:py-3 rounded-2xl bg-slate-50 hover:bg-amber-50 border-2 border-slate-200 font-black text-base sm:text-lg text-[#0f2942] transition active:scale-95';
+                }
+            });
+
+            document.getElementById('teacher-selected-preview').textContent = `已選：${num} 的倍數`;
+            const pubBtn = document.getElementById('btn-publish-round');
+            pubBtn.disabled = false;
+            pubBtn.className = 'mt-auto w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-500 hover:to-orange-600 active:scale-95 text-amber-950 font-black text-base sm:text-lg shadow-md transition flex items-center justify-center gap-2';
+            document.getElementById('btn-publish-text').textContent = teacherCurrentRound > 0
+                ? `發布下一題：第 ${teacherCurrentRound + 1} 回合（${num} 的倍數）`
+                : `發布題目給全班（${num} 的倍數）`;
+        };
+
+        async function initTeacherRoom(customCode = null) {
+            if (unsubPlayers) { unsubPlayers(); unsubPlayers = null; }
+            if (backupPollTimer) { clearInterval(backupPollTimer); backupPollTimer = null; }
+            if (localSyncHandler && localChannel) {
+                localChannel.removeEventListener('message', localSyncHandler);
+                localSyncHandler = null;
+            }
+
+            currentRoomCode = customCode ? String(customCode).trim() : generateRoomCode();
+            document.getElementById('teacher-room-code').textContent = currentRoomCode;
+            const roomSyncBadge = document.getElementById('teacher-room-sync-badge');
+            if (roomSyncBadge) {
+                roomSyncBadge.className = 'text-[11px] font-bold text-amber-200 mt-0.5';
+                roomSyncBadge.textContent = '⏳ 正在將房號寫入雲端資料庫...';
+            }
+
+            teacherCurrentRound = 0;
+            teacherSelectedNum = null;
+            document.getElementById('teacher-selected-preview').textContent = '未選擇';
+            document.getElementById('teacher-round-badge').classList.add('hidden');
+            document.getElementById('teacher-current-status').textContent = '尚未發布題目，請選擇倍數';
+
+            ALLOWED_MULTIPLES.forEach(n => {
+                const btn = document.getElementById(`t-num-${n}`);
+                if (btn) {
+                    btn.className = 'py-2.5 sm:py-3 rounded-2xl bg-slate-50 hover:bg-amber-50 border-2 border-slate-200 font-black text-base sm:text-lg text-[#0f2942] transition active:scale-95';
+                }
+            });
+
+            const pubBtn = document.getElementById('btn-publish-round');
+            pubBtn.disabled = true;
+            pubBtn.className = 'mt-auto w-full py-3.5 px-4 rounded-2xl bg-slate-300 text-slate-500 font-black text-base sm:text-lg shadow transition flex items-center justify-center gap-2';
+            document.getElementById('btn-publish-text').textContent = '請先選擇一個神秘倍數';
+
+            if (!useLocalFallback && db) {
+                try {
+                    const roomRef = getRoomDocRef(currentRoomCode);
+                    const snap = await getDoc(roomRef);
+                    if (snap.exists() && customCode) {
+                        const data = snap.data();
+                        teacherCurrentRound = data.roundId || 0;
+                        if (teacherCurrentRound > 0 && data.secretMultiple) {
+                            const badge = document.getElementById('teacher-round-badge');
+                            badge.textContent = `第 ${teacherCurrentRound} 回合進行中・神秘倍數：${data.secretMultiple}`;
+                            badge.classList.remove('hidden');
+                            document.getElementById('teacher-current-status').textContent = `已重連房號 ${currentRoomCode}（第 ${teacherCurrentRound} 回合）`;
+                        }
+                    } else {
+                        await setDoc(roomRef, {
+                            roomCode: currentRoomCode,
+                            roundId: 0,
+                            secretMultiple: null,
+                            resetCount: 0,
+                            updatedAt: Date.now()
+                        }, { merge: true });
+                    }
+
+                    if (roomSyncBadge) {
+                        roomSyncBadge.className = 'text-[11px] font-bold text-emerald-300 mt-0.5';
+                        roomSyncBadge.textContent = `✅ 房號已寫入雲端（空間碼：${getSpaceTag()}）`;
+                    }
+
+                    // 監聽此房間的學生進度集合
+                    const playersCol = getPlayersColRef(currentRoomCode);
+                    unsubPlayers = onSnapshot(playersCol, (snapshot) => {
+                        const list = [];
+                        snapshot.forEach(d => list.push({ id: d.id, ...d.data() }));
+                        renderTeacherStudentsWall(list);
+                    }, (err) => {
+                        console.warn('監聽學生進度失敗：', err);
+                    });
+                } catch (err) {
+                    console.error('建立/載入老師房間失敗：', err);
+                    if (roomSyncBadge) {
+                        roomSyncBadge.className = 'text-[11px] font-bold text-rose-300 mt-0.5';
+                        roomSyncBadge.textContent = `❌ 雲端建房失敗（${err.code || err.message || '網絡錯誤'}）`;
+                    }
+                    showToast('⚠️ 連線雲端房間異常，請檢查網絡後重試');
+                }
+            } else {
+                // 本機測試備援
+                if (roomSyncBadge) {
+                    roomSyncBadge.className = 'text-[11px] font-bold text-rose-300 mt-0.5';
+                    roomSyncBadge.textContent = '⚠️ 本機測試模式（僅限同裝置分頁）';
+                }
+                const existing = readLocalRoom(currentRoomCode);
+                if (!existing || !customCode) {
+                    writeLocalRoom(currentRoomCode, {
+                        roomCode: currentRoomCode,
+                        roundId: 0,
+                        secretMultiple: null,
+                        resetCount: 0,
+                        updatedAt: Date.now()
+                    });
+                    writeLocalPlayers(currentRoomCode, {});
+                } else if (existing.roundId > 0) {
+                    teacherCurrentRound = existing.roundId;
+                    const badge = document.getElementById('teacher-round-badge');
+                    badge.textContent = `第 ${teacherCurrentRound} 回合進行中・神秘倍數：${existing.secretMultiple}`;
+                    badge.classList.remove('hidden');
+                }
+
+                renderTeacherStudentsWall(Object.values(readLocalPlayers(currentRoomCode)));
+                localSyncHandler = (evt) => {
+                    if (evt.data && evt.data.roomCode === currentRoomCode && evt.data.type === 'players') {
+                        memoryPlayersMap[currentRoomCode] = evt.data.data || {};
+                        renderTeacherStudentsWall(Object.values(memoryPlayersMap[currentRoomCode]));
+                    }
+                };
+                if (localChannel) localChannel.addEventListener('message', localSyncHandler);
+            }
+
+            // 每 5 秒備援刷新學生進度
+            backupPollTimer = setInterval(() => {
+                if (activeRole === 'teacher') window.manualRefreshPlayers(false);
+            }, 5000);
+        }
+
+        window.copyRoomLink = function () {
+            if (!currentRoomCode) return;
+            const url = new URL(window.location.href);
+            url.searchParams.set('room', currentRoomCode);
+            const shareText = url.toString();
+
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = shareText;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                playTreasureSound(2);
+                showToast(`📋 已複製課室連結（房號 ${currentRoomCode}）`);
+            } catch (e) {
+                showToast(`課室房號：${currentRoomCode}（請直接寫在黑板上）`);
+            }
+        };
+
+        window.toggleResumeRoomBox = function () {
+            const box = document.getElementById('teacher-resume-box');
+            box.classList.toggle('hidden');
+            if (!box.classList.contains('hidden')) {
+                const inp = document.getElementById('input-resume-code');
+                inp.value = '';
+                inp.focus();
+            }
+        };
+
+        window.resumeTeacherRoom = async function () {
+            const code = document.getElementById('input-resume-code').value.trim();
+            if (!/^\d{4}$/.test(code)) {
+                playDirtSound();
+                showToast('❌ 請輸入正確的 4 位數房號');
+                return;
+            }
+            document.getElementById('teacher-resume-box').classList.add('hidden');
+            playTreasureSound(3);
+            await initTeacherRoom(code);
+            showToast(`🔑 已切換至房號 ${code}`);
+        };
+
+        window.publishTeacherRound = async function () {
+            if (!teacherSelectedNum || !currentRoomCode) return;
+
+            const pubBtn = document.getElementById('btn-publish-round');
+            pubBtn.disabled = true;
+            try {
+                await ensureConnectionReady();
+                teacherCurrentRound += 1;
+                const payload = {
+                    roomCode: currentRoomCode,
+                    roundId: teacherCurrentRound,
+                    secretMultiple: teacherSelectedNum,
+                    updatedAt: Date.now()
+                };
+
+                if (!useLocalFallback && db) {
+                    await setDoc(getRoomDocRef(currentRoomCode), payload, { merge: true });
+                } else {
+                    const prev = readLocalRoom(currentRoomCode) || {};
+                    writeLocalRoom(currentRoomCode, { ...prev, ...payload });
+                }
+
+                playWinFanfare();
+                const badge = document.getElementById('teacher-round-badge');
+                badge.textContent = `第 ${teacherCurrentRound} 回合進行中・神秘倍數：${teacherSelectedNum}`;
+                badge.classList.remove('hidden');
+                document.getElementById('teacher-current-status').textContent = `已發布第 ${teacherCurrentRound} 回合給全班同學！`;
+                document.getElementById('btn-publish-text').textContent = `發布下一題：第 ${teacherCurrentRound + 1} 回合（${teacherSelectedNum} 的倍數）`;
+                showToast(`🚀 已發布第 ${teacherCurrentRound} 回合（${teacherSelectedNum} 的倍數）`);
+            } catch (err) {
+                console.error('發布題目失敗：', err);
+                showToast('❌ 發布題目失敗，請檢查網絡後重試');
+            } finally {
+                pubBtn.disabled = false;
+            }
+        };
+
+        window.manualRefreshPlayers = async function (showFeedback = true) {
+            if (!currentRoomCode) return;
+            try {
+                if (!useLocalFallback && db) {
+                    const snap = await getDocs(getPlayersColRef(currentRoomCode));
+                    const list = [];
+                    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+                    renderTeacherStudentsWall(list);
+                } else {
+                    renderTeacherStudentsWall(Object.values(readLocalPlayers(currentRoomCode)));
+                }
+                if (showFeedback) {
+                    playTreasureSound(1);
+                    showToast('🔄 已刷新全班進度');
+                }
+            } catch (err) {
+                if (showFeedback) showToast('⚠️ 刷新失敗，請檢查網絡');
+            }
+        };
+
+        function renderTeacherStudentsWall(players) {
+            const wall = document.getElementById('teacher-students-wall');
+            const onlineEl = document.getElementById('teacher-online-count');
+            const solvedEl = document.getElementById('teacher-solved-count');
+            if (!wall) return;
+
+            // 依破關優先、線索數由多至少排序
+            const sorted = [...players].sort((a, b) => {
+                const aSolved = (a.roundId === teacherCurrentRound && a.solved) ? 1 : 0;
+                const bSolved = (b.roundId === teacherCurrentRound && b.solved) ? 1 : 0;
+                if (bSolved !== aSolved) return bSolved - aSolved;
+                return (b.cluesCount || 0) - (a.cluesCount || 0);
+            });
+
+            const solvedCount = sorted.filter(p => teacherCurrentRound > 0 && p.roundId === teacherCurrentRound && p.solved).length;
+            onlineEl.textContent = `在線：${sorted.length} / ${MAX_STUDENTS} 人`;
+            solvedEl.textContent = `已破關：${solvedCount} 人`;
+
+            if (sorted.length === 0) {
+                wall.innerHTML = `
+                    <div class="col-span-full py-12 text-center text-slate-400 font-bold">
+                        <div class="text-4xl mb-2">🏝️</div>
+                        正在等待同學輸入房號 <span class="text-amber-600 font-black">${currentRoomCode}</span> 加入課室（最多 ${MAX_STUDENTS} 人）...
+                    </div>`;
+                return;
+            }
+
+            wall.innerHTML = sorted.map(p => {
+                const isCurrentRound = teacherCurrentRound > 0 && p.roundId === teacherCurrentRound;
+                const isPlayerSolved = isCurrentRound && p.solved;
+                const statusBadge = isPlayerSolved
+                    ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[11px] font-black">🎉 已破關</span>`
+                    : (isCurrentRound
+                        ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-extrabold">🔎 尋寶中</span>`
+                        : `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-bold">⏳ 等待中</span>`);
+
+                const cardBorder = isPlayerSolved ? 'border-emerald-400 bg-emerald-50/50' : 'border-slate-200 bg-slate-50/60';
+                const safeName = String(p.name || '同學').replace(/[<>&"']/g, '');
+
+                return `
+                    <div class="rounded-2xl border-2 ${cardBorder} p-3 flex flex-col gap-1.5 shadow-xs">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-black text-sm text-[#0f2942] truncate">${safeName}</span>
+                            ${statusBadge}
+                        </div>
+                        <div class="flex items-center justify-between text-xs font-bold text-slate-600">
+                            <span>🎁 起始：${isCurrentRound && p.starterClue ? p.starterClue : '-'}</span>
+                            <span>💎 線索：${isCurrentRound ? (p.cluesCount || 0) : 0}</span>
+                            <span>❌ 猜錯：${isCurrentRound ? (p.wrongGuesses || 0) : 0}</span>
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+
+        window.openResetModal = function () {
+            playTreasureSound(1);
+            document.getElementById('reset-confirm-modal').classList.remove('hidden');
+        };
+
+        window.closeResetModal = function () {
+            document.getElementById('reset-confirm-modal').classList.add('hidden');
+        };
+
+        window.confirmResetClassroom = async function () {
+            const btn = document.getElementById('btn-confirm-reset');
+            btn.disabled = true;
+            try {
+                await ensureConnectionReady();
+                teacherCurrentRound = 0;
+
+                const resetPayload = {
+                    roomCode: currentRoomCode,
+                    roundId: 0,
+                    secretMultiple: null,
+                    resetAt: Date.now(),
+                    updatedAt: Date.now()
+                };
+
+                if (!useLocalFallback && db) {
+                    await setDoc(getRoomDocRef(currentRoomCode), resetPayload, { merge: true });
+                    // 將所有在線學生進度重設為等待中
+                    const snap = await getDocs(getPlayersColRef(currentRoomCode));
+                    const updates = [];
+                    snap.forEach(d => {
+                        updates.push(setDoc(d.ref, {
+                            roundId: 0,
+                            starterClue: null,
+                            cluesCount: 0,
+                            wrongGuesses: 0,
+                            solved: false,
+                            updatedAt: Date.now()
+                        }, { merge: true }));
+                    });
+                    await Promise.all(updates);
+                } else {
+                    writeLocalRoom(currentRoomCode, resetPayload);
+                    const players = readLocalPlayers(currentRoomCode);
+                    Object.keys(players).forEach(k => {
+                        players[k] = {
+                            ...players[k],
+                            roundId: 0,
+                            starterClue: null,
+                            cluesCount: 0,
+                            wrongGuesses: 0,
+                            solved: false
+                        };
+                    });
+                    writeLocalPlayers(currentRoomCode, players);
+                    renderTeacherStudentsWall(Object.values(players));
+                }
+
+                document.getElementById('teacher-round-badge').classList.add('hidden');
+                document.getElementById('teacher-current-status').textContent = '已一鍵重設課室，請重新選擇神秘倍數';
+                if (teacherSelectedNum) {
+                    document.getElementById('btn-publish-text').textContent = `發布題目給全班（${teacherSelectedNum} 的倍數）`;
+                }
+                closeResetModal();
+                playTreasureSound(4);
+                showToast('🔄 已一鍵重設課室與全班數據！');
+            } catch (err) {
+                console.error('重設課室失敗：', err);
+                showToast('❌ 重設失敗，請稍後再試');
+            } finally {
+                btn.disabled = false;
+            }
+        };
+
+        /**
+         * ============================================================================
+         * 7. 學生端：房號驗證加入、同步回合、尋寶挖掘、提示與猜倍數
+         * ============================================================================
+         */
+        window.joinClassroom = async function () {
+            const roomInput = document.getElementById('input-room-code');
+            const nameInput = document.getElementById('input-student-name');
+            const errBox = document.getElementById('student-join-error');
+            const joinBtn = document.getElementById('btn-student-join');
+
+            const code = roomInput.value.trim();
+            const name = nameInput.value.trim();
+
+            errBox.classList.add('hidden');
+            if (!/^\d{4}$/.test(code)) {
+                playDirtSound();
+                errBox.textContent = '❌ 請輸入老師黑板上的 4 位數房號（例如 4829）！';
+                errBox.classList.remove('hidden');
+                roomInput.focus();
+                return;
+            }
+            if (!name) {
+                playDirtSound();
+                errBox.textContent = '❌ 請輸入你的班別座號與姓名！';
+                errBox.classList.remove('hidden');
+                nameInput.focus();
+                return;
+            }
+
+            joinBtn.disabled = true;
+            joinBtn.textContent = '正在驗證房號並連線...';
+
+            try {
+                await ensureConnectionReady();
+                let roomData = null;
+
+                if (!useLocalFallback && db) {
+                    const snap = await getDoc(getRoomDocRef(code));
+                    if (!snap.exists()) {
+                        playDirtSound();
+                        // 自動診斷：檢查此雲端空間內是否有任何已建立的老師課室
+                        let diagMsg = `❌ 找不到房號「${code}」，請確認老師已開啟課室及沒有輸入錯誤！`;
+                        try {
+                            const roomsCol = collection(db, 'artifacts', appId, 'public', 'data', 'treasure_rooms');
+                            const allRoomsSnap = await getDocs(roomsCol);
+                            if (allRoomsSnap.size === 0) {
+                                diagMsg = `❌ 找不到房號「${code}」！（目前雲端空間 [${getSpaceTag()}] 內沒有任何老師課室，請核對老師與學生右上角的「空間碼」是否相同，並使用同一個分享網址打開）`;
+                            } else {
+                                diagMsg = `❌ 在空間 [${getSpaceTag()}] 內找不到房號「${code}」，請再核對老師黑板上的 4 位數房號！`;
+                            }
+                        } catch (diagErr) {
+                            // 忽略診斷異常，保留預設訊息
+                        }
+                        errBox.textContent = diagMsg;
+                        errBox.classList.remove('hidden');
+                        return;
+                    }
+                    roomData = snap.data();
+
+                    // 檢查人數是否超過 30 人（容許舊學生重連）
+                    const playersSnap = await getDocs(getPlayersColRef(code));
+                    let alreadyIn = false;
+                    playersSnap.forEach(d => {
+                        if (d.id === currentUser.uid) alreadyIn = true;
+                    });
+                    if (!alreadyIn && playersSnap.size >= MAX_STUDENTS) {
+                        playDirtSound();
+                        errBox.textContent = `❌ 課室人數已達上限（${MAX_STUDENTS} 人），請通知老師！`;
+                        errBox.classList.remove('hidden');
+                        return;
+                    }
+
+                    await setDoc(getPlayerDocRef(code, currentUser.uid), {
+                        name: name,
+                        roundId: 0,
+                        starterClue: null,
+                        cluesCount: 0,
+                        wrongGuesses: 0,
+                        solved: false,
+                        joinedAt: Date.now(),
+                        updatedAt: Date.now()
+                    }, { merge: true });
+                } else {
+                    const localRoom = readLocalRoom(code);
+                    if (!localRoom) {
+                        playDirtSound();
+                        errBox.textContent = `❌ 本機模式找不到房號「${code}」（請在同一瀏覽器開另一分頁建立老師課室）`;
+                        errBox.classList.remove('hidden');
+                        return;
+                    }
+                    roomData = localRoom;
+                    const players = readLocalPlayers(code);
+                    players[currentUser.uid] = {
+                        id: currentUser.uid,
+                        name: name,
+                        roundId: 0,
+                        starterClue: null,
+                        cluesCount: 0,
+                        wrongGuesses: 0,
+                        solved: false
+                    };
+                    writeLocalPlayers(code, players);
+                }
+
+                // 驗證成功，進入等待／遊戲狀態
+                currentRoomCode = code;
+                studentName = name;
+                currentRoundId = 0;
+                playTreasureSound(3);
+
+                document.getElementById('student-join-box').classList.add('hidden');
+                document.getElementById('waiting-student-tag').textContent = `房號 ${code}・${studentName}`;
+                document.getElementById('game-student-info').textContent = `🎒 ${studentName}（房號 ${code}）`;
+
+                // 啟動即時監聽與每 5 秒備援檢查
+                subscribeStudentToRoom(code);
+                if (roomData && roomData.roundId > 0 && roomData.secretMultiple) {
+                    startStudentRound(roomData.roundId, roomData.secretMultiple);
+                } else {
+                    resetStudentToWaiting();
+                }
+            } catch (err) {
+                console.error('學生加入課室失敗：', err);
+                errBox.textContent = `❌ 連線失敗（${err.code || err.message || '網絡錯誤'}），請檢查 Wi-Fi 後重試。`;
+                errBox.classList.remove('hidden');
+            } finally {
+                joinBtn.disabled = false;
+                joinBtn.textContent = '驗證房號並進入課室 🚀';
+            }
+        };
+
+        function subscribeStudentToRoom(code) {
+            if (unsubRoom) { unsubRoom(); unsubRoom = null; }
+            if (backupPollTimer) { clearInterval(backupPollTimer); backupPollTimer = null; }
+            if (localSyncHandler && localChannel) {
+                localChannel.removeEventListener('message', localSyncHandler);
+                localSyncHandler = null;
+            }
+
+            if (!useLocalFallback && db) {
+                unsubRoom = onSnapshot(getRoomDocRef(code), (snap) => {
+                    if (!snap.exists()) return;
+                    handleIncomingRoomData(snap.data());
+                }, (err) => {
+                    console.warn('學生即時監聽異常：', err);
+                });
+            } else {
+                localSyncHandler = (evt) => {
+                    if (evt.data && evt.data.roomCode === code && evt.data.type === 'room') {
+                        memoryRoomsMap[code] = evt.data.data;
+                        handleIncomingRoomData(evt.data.data);
+                    }
+                };
+                if (localChannel) localChannel.addEventListener('message', localSyncHandler);
+            }
+
+            // 每 5 秒主動輪詢一次，避免 iPad Safari 休眠漏接推送
+            backupPollTimer = setInterval(() => {
+                if (activeRole === 'student' && currentRoomCode) {
+                    window.manualCheckRound(false);
+                }
+            }, 5000);
+        }
+
+        function handleIncomingRoomData(data) {
+            if (!data) return;
+            if (!data.roundId || data.roundId === 0 || !data.secretMultiple) {
+                if (currentRoundId !== 0) {
+                    currentRoundId = 0;
+                    resetStudentToWaiting();
+                    showToast('🔄 老師已重設課室，請等待下一題');
+                }
+                return;
+            }
+            if (data.roundId !== currentRoundId) {
+                startStudentRound(data.roundId, data.secretMultiple);
+            }
+        }
+
+        window.manualCheckRound = async function (showFeedback = true) {
+            if (!currentRoomCode) return;
+            const statusEl = document.getElementById('waiting-sync-status');
+            try {
+                let data = null;
+                if (!useLocalFallback && db) {
+                    const snap = await getDoc(getRoomDocRef(currentRoomCode));
+                    if (snap.exists()) data = snap.data();
+                } else {
+                    data = readLocalRoom(currentRoomCode);
+                }
+
+                if (data) {
+                    handleIncomingRoomData(data);
+                }
+                const nowStr = new Date().toLocaleTimeString('zh-Hant-HK', { hour12: false });
+                if (statusEl) statusEl.textContent = `最後檢查時間：${nowStr}（連線正常）`;
+                if (showFeedback) {
+                    playTreasureSound(1);
+                    if (!data || !data.roundId) {
+                        showToast('⏳ 老師尚未發布題目，請稍候...');
+                    }
+                }
+            } catch (err) {
+                if (showFeedback) showToast('⚠️ 檢查連線失敗，請確認 Wi-Fi');
+            }
+        };
+
+        function resetStudentToWaiting() {
+            currentSecret = null;
+            starterClue = null;
+            foundClues.clear();
+            dugDirt.clear();
+            wrongGuesses = 0;
+            isSolved = false;
+
+            document.getElementById('guess-modal').classList.add('hidden');
+            document.getElementById('victory-modal').classList.add('hidden');
+            document.getElementById('student-game-box').classList.add('hidden');
+            document.getElementById('student-game-box').classList.remove('flex');
+            document.getElementById('student-waiting-box').classList.remove('hidden');
+            document.getElementById('student-waiting-box').classList.add('flex');
+        }
+
+        function startStudentRound(roundId, secretNum) {
+            currentRoundId = roundId;
+            currentSecret = Number(secretNum);
+            foundClues.clear();
+            dugDirt.clear();
+            wrongGuesses = 0;
+            isSolved = false;
+
+            // 計算 1-100 內所有該倍數，並隨機抽出 1 個作為此學生的專屬起始線索
+            const allMultiples = [];
+            for (let i = currentSecret; i <= 100; i += currentSecret) {
+                allMultiples.push(i);
+            }
+            // 若倍數較小，盡量避免每次都抽到倍數本身（例如 3 直接暴露 3），但仍保留隨機性
+            const pool = allMultiples.length > 2 ? allMultiples.slice(1) : allMultiples;
+            starterClue = pool[Math.floor(Math.random() * pool.length)];
+            foundClues.add(starterClue);
+
+            document.getElementById('guess-modal').classList.add('hidden');
+            document.getElementById('victory-modal').classList.add('hidden');
+            document.getElementById('student-waiting-box').classList.add('hidden');
+            document.getElementById('student-waiting-box').classList.remove('flex');
+            document.getElementById('student-game-box').classList.remove('hidden');
+            document.getElementById('student-game-box').classList.add('flex');
+
+            document.getElementById('game-round-info').textContent = `第 ${roundId} 回合`;
+            const fb = document.getElementById('student-feedback');
+            fb.className = 'rounded-2xl p-3 bg-sky-50 border border-sky-200 text-xs sm:text-sm font-bold text-sky-900 text-center';
+            fb.textContent = `🎁 老師出題了！系統為你翻開起始寶藏「${starterClue}」，快找找它的倍數同伴吧！`;
+
+            renderStudentGrid();
+            renderClueBoard();
+            syncStudentProgress();
+            playTreasureSound(4);
+        }
+
+        function renderStudentGrid() {
+            for (let i = 1; i <= 100; i++) {
+                const cell = document.getElementById(`cell-${i}`);
+                if (!cell) continue;
+
+                cell.className = 'map-cell rounded-xl sm:rounded-2xl font-black text-xs sm:text-base md:text-lg xl:text-xl flex items-center justify-center relative';
+                if (i === starterClue) {
+                    cell.classList.add('cell-starter');
+                    cell.innerHTML = `${i}<span class="absolute top-0.5 right-0.5 text-[9px] sm:text-xs leading-none">🎁</span>`;
+                } else if (foundClues.has(i)) {
+                    cell.classList.add('cell-treasure');
+                    cell.innerHTML = `${i}<span class="absolute top-0.5 right-0.5 text-[9px] sm:text-xs leading-none">💎</span>`;
+                } else if (isSolved && currentSecret && i % currentSecret === 0) {
+                    cell.classList.add('cell-revealed');
+                    cell.innerHTML = `${i}<span class="absolute top-0.5 right-0.5 text-[9px] sm:text-xs leading-none">★</span>`;
+                } else if (dugDirt.has(i)) {
+                    cell.classList.add('cell-dirt');
+                    cell.innerHTML = `${i}<span class="absolute top-0.5 right-0.5 text-[9px] sm:text-xs leading-none opacity-60">⛏️</span>`;
+                } else {
+                    cell.classList.add('cell-unexplored');
+                    cell.textContent = i;
+                }
+            }
+        }
+
+        function renderClueBoard() {
+            const board = document.getElementById('clue-board');
+            const countEl = document.getElementById('student-clues-count');
+            const sorted = Array.from(foundClues).sort((a, b) => a - b);
+
+            countEl.textContent = `已發現 ${sorted.length} 個線索`;
+            board.innerHTML = sorted.map(n => {
+                const isStarter = n === starterClue;
+                const style = isStarter
+                    ? 'bg-orange-500 text-white border-orange-600'
+                    : 'bg-amber-400 text-amber-950 border-amber-500';
+                return `<span class="px-2.5 py-1 rounded-xl border font-black text-sm shadow-xs">${isStarter ? '🎁' : '💎'} ${n}</span>`;
+            }).join('');
+        }
+
+        window.handleCellClick = function (num) {
+            if (!currentSecret || isSolved) return;
+            if (foundClues.has(num) || dugDirt.has(num)) return;
+
+            const cell = document.getElementById(`cell-${num}`);
+            const fb = document.getElementById('student-feedback');
+
+            if (num % currentSecret === 0) {
+                foundClues.add(num);
+                playTreasureSound(foundClues.size);
+                renderStudentGrid();
+                renderClueBoard();
+                if (cell) cell.classList.add('animate-treasure');
+
+                fb.className = 'rounded-2xl p-3 bg-emerald-50 border border-emerald-300 text-xs sm:text-sm font-bold text-emerald-900 text-center';
+                fb.textContent = `💎 挖中寶藏「${num}」！觀察這些數字的間隔，猜得出是幾的倍數嗎？`;
+                syncStudentProgress();
+            } else {
+                dugDirt.add(num);
+                playDirtSound();
+                renderStudentGrid();
+                if (cell) {
+                    cell.classList.remove('animate-shake');
+                    void cell.offsetWidth;
+                    cell.classList.add('animate-shake');
+                }
+
+                fb.className = 'rounded-2xl p-3 bg-stone-100 border border-stone-300 text-xs sm:text-sm font-bold text-stone-700 text-center';
+                fb.textContent = `⛏️ 「${num}」不是老師的神秘倍數喔，再試試別的數字！`;
+            }
+        };
+
+        window.giveRowHint = function () {
+            if (!currentSecret || isSolved) return;
+            const remaining = [];
+            for (let i = currentSecret; i <= 100; i += currentSecret) {
+                if (!foundClues.has(i)) remaining.push(i);
+            }
+            if (remaining.length === 0) {
+                showToast('你已經找齊所有寶藏啦！快去猜神秘倍數吧！');
+                return;
+            }
+
+            const target = remaining[Math.floor(Math.random() * remaining.length)];
+            const rowStart = Math.floor((target - 1) / 10) * 10 + 1;
+            const rowEnd = rowStart + 9;
+
+            playTreasureSound(2);
+            for (let n = rowStart; n <= rowEnd; n++) {
+                const c = document.getElementById(`cell-${n}`);
+                if (c && !foundClues.has(n) && !dugDirt.has(n)) {
+                    c.classList.remove('hint-row-cell');
+                    void c.offsetWidth;
+                    c.classList.add('hint-row-cell');
+                    setTimeout(() => c.classList.remove('hint-row-cell'), 1900);
+                }
+            }
+
+            const fb = document.getElementById('student-feedback');
+            fb.className = 'rounded-2xl p-3 bg-amber-50 border border-amber-300 text-xs sm:text-sm font-bold text-amber-900 text-center';
+            fb.textContent = `🔍 區域小提示：在閃爍的「${rowStart} 至 ${rowEnd}」這一橫列中藏有寶藏喔！`;
+        };
+
+        window.openGuessModal = function () {
+            if (!currentSecret || isSolved) return;
+            playTreasureSound(2);
+            const sorted = Array.from(foundClues).sort((a, b) => a - b);
+            document.getElementById('guess-modal-clues').textContent = sorted.join('、');
+            document.getElementById('guess-feedback').classList.add('hidden');
+            document.getElementById('guess-modal').classList.remove('hidden');
+        };
+
+        window.closeGuessModal = function () {
+            document.getElementById('guess-modal').classList.add('hidden');
+        };
+
+        window.submitGuess = function (guessNum) {
+            if (!currentSecret || isSolved) return;
+            const fb = document.getElementById('guess-feedback');
+
+            if (guessNum === currentSecret) {
+                // 破關成功！
+                isSolved = true;
+                playWinFanfare();
+                triggerConfetti();
+                document.getElementById('guess-modal').classList.add('hidden');
+                renderStudentGrid();
+                syncStudentProgress();
+
+                const sorted = Array.from(foundClues).sort((a, b) => a - b);
+                document.getElementById('victory-summary').textContent =
+                    `老師的神秘倍數正是【${currentSecret} 的倍數】！你一共發現了 ${sorted.length} 個寶藏線索。`;
+
+                document.getElementById('victory-equations').innerHTML = sorted.map(n =>
+                    `<div class="bg-white border border-amber-200 rounded-xl px-2.5 py-1.5 text-center">${n} = ${currentSecret} × ${n / currentSecret}</div>`
+                ).join('');
+
+                document.getElementById('victory-modal').classList.remove('hidden');
+            } else {
+                // 猜錯：使用學生已挖出的線索舉出反例引導推理
+                wrongGuesses += 1;
+                playDirtSound();
+                syncStudentProgress();
+
+                const sorted = Array.from(foundClues).sort((a, b) => a - b);
+                const counterExample = sorted.find(n => n % guessNum !== 0);
+
+                fb.classList.remove('hidden');
+                if (counterExample !== undefined) {
+                    const q = Math.floor(counterExample / guessNum);
+                    const r = counterExample % guessNum;
+                    fb.innerHTML = `❌ 不是 <strong>${guessNum}</strong> 喔！看看你挖出的寶藏「${counterExample}」：${counterExample} ÷ ${guessNum} = ${q} 餘 ${r}，不能被 ${guessNum} 整除！`;
+                } else {
+                    fb.innerHTML = `❌ 不是 <strong>${guessNum}</strong> 喔！雖然目前的線索都能被 ${guessNum} 整除，但試著在百數表上多挖幾個寶藏（例如比 ${sorted[0]} 更小或相鄰的倍數）來驗證！`;
+                }
+            }
+        };
+
+        window.closeVictoryModal = function () {
+            document.getElementById('victory-modal').classList.add('hidden');
+            const fb = document.getElementById('student-feedback');
+            fb.className = 'rounded-2xl p-3 bg-emerald-100 border-2 border-emerald-400 text-xs sm:text-sm font-black text-emerald-900 text-center';
+            fb.textContent = `🏆 第 ${currentRoundId} 回合已破關（${currentSecret} 的倍數）！請觀察百數表上的綠色規律，等待老師發布下一題。`;
+        };
+
+        async function syncStudentProgress() {
+            if (!currentRoomCode || !currentUser) return;
+            const payload = {
+                name: studentName,
+                roundId: currentRoundId,
+                starterClue: starterClue,
+                cluesCount: foundClues.size,
+                wrongGuesses: wrongGuesses,
+                solved: isSolved,
+                updatedAt: Date.now()
+            };
+
+            try {
+                if (!useLocalFallback && db) {
+                    await setDoc(getPlayerDocRef(currentRoomCode, currentUser.uid), payload, { merge: true });
+                } else {
+                    const players = readLocalPlayers(currentRoomCode);
+                    players[currentUser.uid] = { id: currentUser.uid, ...payload };
+                    writeLocalPlayers(currentRoomCode, players);
+                }
+            } catch (err) {
+                console.warn('同步學生進度失敗：', err);
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 8. 慶祝彩帶動畫 (Canvas Confetti) 與應用程式啟動
+         * ============================================================================
+         */
+        function triggerConfetti() {
+            const canvas = document.getElementById('confetti-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const colors = ['#f59e0b', '#10b981', '#3b82f6', '#ec4899', '#8b5cf6'];
+            const particles = Array.from({ length: 90 }, () => ({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height - canvas.height,
+                w: Math.random() * 10 + 6,
+                h: Math.random() * 6 + 4,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                vy: Math.random() * 4 + 3,
+                vx: Math.random() * 4 - 2,
+                rot: Math.random() * 360,
+                vRot: Math.random() * 10 - 5
+            }));
+
+            let frame = 0;
+            function draw() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                particles.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.rot += p.vRot;
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate((p.rot * Math.PI) / 180);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                    ctx.restore();
+                });
+                frame++;
+                if (frame < 130) {
+                    requestAnimationFrame(draw);
+                } else {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                }
+            }
+            draw();
+        }
+
+        // 啟動應用程式（安全相容 ES Module 載入時序 + iPad 喚醒自動重新同步）
+        function bootstrapApp() {
+            buildStaticUI();
+
+            // 自動讀取網址中的 ?room=XXXX 房號參數
+            try {
+                const params = new URLSearchParams(window.location.search);
+                const roomParam = params.get('room');
+                if (roomParam && /^\d{4}$/.test(roomParam.trim())) {
+                    const roomInput = document.getElementById('input-room-code');
+                    if (roomInput) roomInput.value = roomParam.trim();
+                }
+            } catch (e) {
+                // 忽略網址解析異常
+            }
+
+            // 立即背景初始化連線
+            ensureConnectionReady();
+
+            // iPad Safari 切換畫面或休眠喚醒時自動重新同步
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') {
+                    if (activeRole === 'student' && currentRoomCode) {
+                        window.manualCheckRound(false);
+                    } else if (activeRole === 'teacher' && currentRoomCode) {
+                        window.manualRefreshPlayers(false);
+                    }
+                }
+            });
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', bootstrapApp);
+        } else {
+            bootstrapApp();
+        }
+    </script>
+</body>
+</html>
